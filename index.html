@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Office Hours Tracker</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #f3f4f6;
+      color: #333;
+      margin: 0;
+      padding: 20px;
+      text-align: center;
+    }
+    h1 {
+      margin-bottom: 20px;
+    }
+    select, button {
+      padding: 10px 15px;
+      margin: 10px;
+      border-radius: 8px;
+      border: 1px solid #ccc;
+      font-size: 16px;
+    }
+    button {
+      background-color: #2563eb;
+      color: white;
+      border: none;
+      cursor: pointer;
+    }
+    button:disabled {
+      background-color: #999;
+      cursor: not-allowed;
+    }
+    .log {
+      background: white;
+      border-radius: 10px;
+      padding: 20px;
+      margin-top: 20px;
+      box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+    }
+    .time-entry {
+      font-size: 16px;
+      margin: 6px 0;
+    }
+    .total {
+      font-weight: bold;
+      margin-top: 10px;
+    }
+  </style>
+</head>
+<body>
+  <h1>Office Hours Tracker</h1>
+
+  <label for="hours">Select Work Duration:</label>
+  <select id="hours">
+    <option value="8">8 Hours</option>
+    <option value="6">6 Hours</option>
+    <option value="4">4 Hours</option>
+  </select>
+  <br />
+
+  <button id="punchIn">Punch In</button>
+  <button id="punchOut" disabled>Punch Out</button>
+
+  <div class="log" id="log">
+    <h3>Today's Log</h3>
+    <div id="entries"></div>
+    <p class="total" id="totalTime"></p>
+    <p class="total" id="remainingTime"></p>
+    <p class="total" id="completionTime"></p>
+  </div>
+
+  <script>
+    const punchInBtn = document.getElementById('punchIn');
+    const punchOutBtn = document.getElementById('punchOut');
+    const hoursSelect = document.getElementById('hours');
+    const entriesDiv = document.getElementById('entries');
+    const totalDisplay = document.getElementById('totalTime');
+    const remainingDisplay = document.getElementById('remainingTime');
+    const completionDisplay = document.getElementById('completionTime');
+
+    let punchInTime = null;
+    let totalWorkedMs = 0;
+
+    function formatTime(date) {
+      return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    }
+
+    function msToHrsMins(ms) {
+      const hrs = Math.floor(ms / 3600000);
+      const mins = Math.floor((ms % 3600000) / 60000);
+      return `${hrs}h ${mins}m`;
+    }
+
+    function getTodayKey() {
+      const today = new Date();
+      return today.toISOString().split('T')[0]; // YYYY-MM-DD
+    }
+
+    function saveData() {
+      const data = {
+        punchInTime: punchInTime ? punchInTime.toISOString() : null,
+        totalWorkedMs,
+        entries: entriesDiv.innerHTML,
+        selectedHours: hoursSelect.value,
+      };
+      localStorage.setItem(getTodayKey(), JSON.stringify(data));
+    }
+
+    function loadData() {
+      const data = localStorage.getItem(getTodayKey());
+      if (data) {
+        const parsed = JSON.parse(data);
+        if (parsed.punchInTime) punchInTime = new Date(parsed.punchInTime);
+        totalWorkedMs = parsed.totalWorkedMs || 0;
+        entriesDiv.innerHTML = parsed.entries || "";
+        hoursSelect.value = parsed.selectedHours || "8";
+        updateTotals();
+        if (punchInTime) {
+          punchInBtn.disabled = true;
+          punchOutBtn.disabled = false;
+        }
+      } else {
+        // new day → clear any old data
+        localStorage.clear();
+      }
+    }
+
+    function updateTotals() {
+      const goalHours = parseInt(hoursSelect.value);
+      const goalMs = goalHours * 3600000;
+      totalDisplay.textContent = `Total Worked: ${msToHrsMins(totalWorkedMs)}`;
+      const remaining = goalMs - totalWorkedMs;
+
+      if (remaining > 0) {
+        remainingDisplay.textContent = `Remaining: ${msToHrsMins(remaining)}`;
+        const now = new Date();
+        const completionTime = new Date(now.getTime() + remaining);
+        completionDisplay.textContent = `Your ${goalHours}-hour target will complete by ${formatTime(completionTime)} today.`;
+      } else {
+        remainingDisplay.textContent = `Goal reached ✅`;
+        completionDisplay.textContent = `You've completed your ${goalHours}-hour target for today.`;
+      }
+
+      saveData();
+    }
+
+    punchInBtn.addEventListener('click', () => {
+      punchInTime = new Date();
+      const entry = document.createElement('p');
+      entry.className = 'time-entry';
+      entry.textContent = `Punched In at ${formatTime(punchInTime)}`;
+      entriesDiv.appendChild(entry);
+
+      punchInBtn.disabled = true;
+      punchOutBtn.disabled = false;
+      saveData();
+    });
+
+    punchOutBtn.addEventListener('click', () => {
+      const punchOutTime = new Date();
+      const duration = punchOutTime - punchInTime;
+      totalWorkedMs += duration;
+
+      const entry = document.createElement('p');
+      entry.className = 'time-entry';
+      entry.textContent = `Punched Out at ${formatTime(punchOutTime)} (Worked ${msToHrsMins(duration)})`;
+      entriesDiv.appendChild(entry);
+
+      punchInBtn.disabled = false;
+      punchOutBtn.disabled = true;
+      punchInTime = null;
+
+      updateTotals();
+    });
+
+    hoursSelect.addEventListener('change', updateTotals);
+
+    // Initialize on page load
+    loadData();
+  </script>
+</body>
+</html>
